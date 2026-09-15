@@ -1,4 +1,4 @@
-/* ========== متغیرها و ریست کامل مرورگر ========== */
+/* ========== متغیرها و ریست کامل ========== */
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
@@ -64,7 +64,7 @@ body {
   transition: background-color 0.3s ease, color 0.3s ease;
 }
 
-/* ========== هدر بالا ========== */
+/* ========== هدر ثابت: منو سمت راست و چت جدید سمت چپ ========== */
 .header {
   position: fixed;
   top: 0;
@@ -77,6 +77,8 @@ body {
   padding: 0 24px;
   z-index: 50;
   pointer-events: none;
+  /* در RTL اولین فرزند (چت جدید) سمت چپ و دومین فرزند (منو) سمت راست قرار می‌گیرد */
+  direction: ltr;
 }
 
 .header-btn {
@@ -179,12 +181,12 @@ body.light-theme .header-btn:hover {
   white-space: pre-wrap;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
   cursor: pointer;
-  user-select: text;
+  user-select: none; /* برای عملکرد روان لانگ پرس در موبایل */
   transition: transform 0.15s ease;
 }
 
 .user-bubble:active {
-  transform: scale(0.99);
+  transform: scale(0.98);
 }
 
 .user-attachments-grid {
@@ -210,7 +212,7 @@ body.light-theme .header-btn:hover {
   font-size: 0.85rem;
 }
 
-/* دکمه کپی پیام کاربر (فقط با کلیک) */
+/* دکمه کپی پیام کاربر با انیمیشن */
 .user-copy-action {
   display: none;
   align-items: center;
@@ -259,24 +261,18 @@ body.light-theme .header-btn:hover {
   word-break: break-word;
 }
 
-/* انیمیشن محو و پدیدار شدن کلمات جدید استریم */
+/* انیمیشن فید کلمات استریم */
 .stream-word-fade {
   display: inline;
   animation: wordFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes wordFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(2px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-/* تیترها شامل # و ## و ### و #### */
+/* تیترها */
 .assistant-content h1, 
 .assistant-content h2, 
 .assistant-content h3, 
@@ -306,7 +302,7 @@ body.light-theme .header-btn:hover {
   opacity: 0.8;
 }
 
-/* بولت پوینت‌ها بدون عقب‌نشینی */
+/* بولت پوینت‌ها */
 .assistant-content ul {
   list-style-type: none;
   margin: 0.5em 0;
@@ -326,7 +322,6 @@ body.light-theme .header-btn:hover {
   font-size: 1.1em;
 }
 
-/* لیست‌های مرتب عددی */
 .assistant-content ol {
   list-style-type: decimal;
   margin: 0.5em 0;
@@ -344,7 +339,7 @@ body.light-theme .header-btn:hover {
   color: var(--text-muted);
 }
 
-/* بلوک کد: بدون اسکرول افقی و شکستن خطوط خودکار */
+/* بلوک کد: بدون اسکرول افقی با شکستن خودکار خطوط */
 .code-block-wrapper {
   background-color: var(--code-bg);
   border-radius: 12px;
@@ -404,7 +399,7 @@ body.light-theme .header-btn:hover {
   font-size: 0.92em;
 }
 
-/* خط افقی و آیکون کپی در انتهای جواب هوش مصنوعی */
+/* خط جداکننده و آیکون کپی در انتهای جواب */
 .assistant-divider {
   width: 100%;
   height: 1px;
@@ -438,7 +433,7 @@ body.light-theme .header-btn:hover {
   transform: scale(1.08);
 }
 
-/* انیمیشن فکر کردن با سه نقطه متحرک */
+/* انیمیشن در حال فکر کردن */
 .thinking-container {
   display: inline-flex;
   align-items: center;
@@ -479,7 +474,7 @@ body.light-theme .header-btn:hover {
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* ========== نوار ورودی و سایه ملایم ========== */
+/* ========== سایه و اینپوت بار ========== */
 .bottom-fader {
   position: fixed;
   bottom: 0;
@@ -586,10 +581,9 @@ body.light-theme .header-btn:hover {
   align-items: center;
   gap: 10px;
   width: 100%;
-  direction: ltr; /* ثبات دکمه آبی در سمت چپ */
+  direction: ltr; /* دکمه ارسال سمت چپ */
 }
 
-/* اینپوت متن و اسکرول بار باریک و مدرن */
 .text-input {
   flex: 1;
   background: transparent;
@@ -606,7 +600,6 @@ body.light-theme .header-btn:hover {
   overflow-y: auto;
 }
 
-/* استایل دهی به اسکرول بار اینپوت */
 .text-input::-webkit-scrollbar {
   width: 4px;
 }
@@ -645,7 +638,6 @@ body.light-theme .header-btn:hover {
   border-color: rgba(255, 255, 255, 0.35);
 }
 
-/* دکمه ارسال پیام (همواره آبی با تغییر فقط آیکون) */
 .send-action-btn {
   width: 42px;
   height: 42px;
@@ -670,7 +662,7 @@ body.light-theme .header-btn:hover {
   transform: scale(0.92);
 }
 
-/* ========== سایدبار گفتگوها (باز شدن از سمت راست) ========== */
+/* ========== سایدبار گفتگوها (سمت راست) ========== */
 .sidebar-overlay {
   position: fixed;
   inset: 0;
@@ -850,7 +842,7 @@ body.light-theme .header-btn:hover {
   transform: rotate(45deg);
 }
 
-/* ========== مودال تنظیمات ========== */
+/* ========== مودال‌ها ========== */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -1039,7 +1031,6 @@ body.light-theme .header-btn:hover {
   box-shadow: 0 6px 18px rgba(41, 169, 235, 0.4);
 }
 
-/* مودال‌های سفارشی حذف و تغییر نام */
 .action-dialog-modal {
   background: var(--drawer-bg);
   border: 1px solid var(--border-subtle);
