@@ -1,11 +1,14 @@
-// تنظیمات اتصال API
+// اطلاعات پایه Xkiro
 const API_CONFIG = {
-  baseUrl: "https://preview-chat-d004ac44-b170-43c8-a753-7c2c9f615008.space-z.ai/api/provider/v1",
-  apiKey: "sk-at2Y1k9V8QyXQ4fGbMCeZFsNbwUDtEUh",
-  model: "glm-5.3-flash"
+  baseUrl: "https://api.xkiro.com/v1",
+  apiKey: "sk-xt-338ec3a39f1b0e9dcc83fb52e011a92dc0f5f6641f87dd2f",
+  model: "deepseek/deepseek-v4.1-flash:free"
 };
 
-// فقط دو زبان فارسی و العربية
+// اگر کلادفلر ورکر ساختید، آدرس آن را اینجا بگذارید. در غیر این صورت از پراکسی معکوس جایگزین استفاده می‌شود.
+const CF_WORKER_URL = "https://round-forest-a0e1.hosdrid.workers.dev/"; 
+
+// زبان‌های برنامه
 const I18N = {
   fa: {
     welcome: "چطور میتوانم به شما کمک کنم؟",
@@ -59,14 +62,14 @@ let currentLang = localStorage.getItem('app_lang') || 'fa';
 if (currentLang !== 'fa' && currentLang !== 'ar') currentLang = 'fa';
 
 let currentTheme = localStorage.getItem('app_theme') || 'dark';
-let chats = JSON.parse(localStorage.getItem('saved_chats_v3') || '[]');
+let chats = JSON.parse(localStorage.getItem('saved_chats_v4') || '[]');
 let currentChatId = null;
 let abortController = null;
 let isGenerating = false;
 let attachedFiles = [];
 let pendingChatIdForAction = null;
 
-// دریافت المان‌ها
+// المان‌ها
 const welcomeBox = document.getElementById('welcomeBox');
 const welcomeTitle = document.getElementById('welcomeTitle');
 const messagesList = document.getElementById('messagesList');
@@ -93,7 +96,7 @@ const langTrigger = document.getElementById('langTrigger');
 const langMenu = document.getElementById('langMenu');
 const currentLangText = document.getElementById('currentLangText');
 
-// مودال‌های سفارشی
+// مودال‌ها
 const renameModalOverlay = document.getElementById('renameModalOverlay');
 const renameInput = document.getElementById('renameInput');
 const cancelRenameBtn = document.getElementById('cancelRenameBtn');
@@ -103,17 +106,14 @@ const deleteModalOverlay = document.getElementById('deleteModalOverlay');
 const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
 const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
 
-// شروع برنامه
+// مقداردهی اولیه تم و زبان
 applyTheme(currentTheme);
 applyLanguage(currentLang);
 
-if (chats.length > 0) {
-  loadChat(chats[0].id);
-} else {
-  createNewChat();
-}
+// در هر بار لود سایت، همیشه صفحه پیش‌فرض پیام خوش‌آمدگویی نمایش داده می‌شود
+createNewChat();
 
-// بستن دکمه کپی پیام کاربر با کلیک روی هر نقطه دیگر
+// بستن پاپ‌آپ‌ها با کلیک خارج
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.user-message-row')) {
     document.querySelectorAll('.user-copy-action.visible').forEach(el => {
@@ -125,21 +125,16 @@ document.addEventListener('click', (e) => {
   }
 });
 
-// کنترل ارتفاع و خط جدید در اینپوت
+// اینپوت با اسکرول خودکار
 userInput.addEventListener('input', () => {
   userInput.style.height = 'auto';
   userInput.style.height = Math.min(userInput.scrollHeight, 130) + 'px';
 });
 
-// فشردن اینتر در کامپیوتر و موبایل فقط خط جدید ایجاد می‌کند و پیامی ارسال نمی‌شود
 userInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') {
-    // عدم ارسال پیام و رفتن به خط بعدی به صورت طبیعی
-    return;
-  }
+  if (e.key === 'Enter') return;
 });
 
-// ارسال فقط با دکمه اختصاصی آبی
 sendActionBtn.addEventListener('click', () => {
   if (isGenerating) {
     stopGeneration();
@@ -154,7 +149,7 @@ sidebarNewChatBtn.addEventListener('click', () => {
   toggleSidebar(false);
 });
 
-// مدیریت پیوست‌ها
+// پیوست فایل
 attachBtn.addEventListener('click', () => fileInput.click());
 fileInput.addEventListener('change', (e) => {
   const files = Array.from(e.target.files);
@@ -221,7 +216,51 @@ function renderPreviewTray() {
   });
 }
 
-// ارسال پیام به هوش مصنوعی با فال‌بک ایمن و انیمیشن فید کلمات
+// ارسال درخواست هوشمند با چند لایه فال‌بک ضد CORS
+async function executeChatRequest(messages, stream, signal) {
+  const directUrl = `${API_CONFIG.baseUrl}/chat/completions`;
+  const body = JSON.stringify({
+    model: API_CONFIG.model,
+    messages: messages,
+    stream: stream
+  });
+
+  const headers = {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${API_CONFIG.apiKey}`
+  };
+
+  // ۱. اگر آدرس ورکر کلادفلر وارد شده باشد، با بالاترین سرعت و بدون ارور ارسال می‌شود
+  if (CF_WORKER_URL) {
+    return await fetch(CF_WORKER_URL, { method: 'POST', headers, body, signal });
+  }
+
+  // ۲. تلاش مستقیم
+  try {
+    const directResp = await fetch(directUrl, { method: 'POST', headers, body, signal });
+    if (directResp.ok) return directResp;
+  } catch (err) {
+    // در صورت بلاک شدن توسط CORS به پراکسی‌های بعدی سوئیچ می‌کند
+  }
+
+  // ۳. پروکسی‌های جایگزین معتبر بدون مسدودی هدر Auth
+  const endpoints = [
+    `https://cors-anywhere.azurewebsites.net/${directUrl}`,
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(directUrl)}`
+  ];
+
+  for (const ep of endpoints) {
+    try {
+      const resp = await fetch(ep, { method: 'POST', headers, body, signal });
+      if (resp.status !== 403) return resp;
+    } catch (e) {}
+  }
+
+  // در بدترین حالت، فراخوانی مستقیم به همراه نمایش خطای دقیق به کاربر
+  return await fetch(directUrl, { method: 'POST', headers, body, signal });
+}
+
+// ارسال پیام
 async function sendMessage() {
   const text = userInput.value.trim();
   const filesToSend = [...attachedFiles];
@@ -250,7 +289,6 @@ async function sendMessage() {
   saveChatsToStorage();
   renderChatsHistory();
 
-  // ساخت کادر پیام با پیام «در حال فکر کردن ...»
   const { contentNode, rowNode } = createAssistantRow();
 
   setGeneratingState(true);
@@ -267,88 +305,35 @@ async function sendMessage() {
   let fullAssistantText = "";
 
   try {
-    let response = await fetch(`${API_CONFIG.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${API_CONFIG.apiKey}`
-      },
-      body: JSON.stringify({
-        model: API_CONFIG.model,
-        messages: apiMessages,
-        stream: true
-      }),
-      signal: abortController.signal
-    });
+    let response = await executeChatRequest(apiMessages, false, abortController.signal);
 
     if (!response.ok) {
-      // فال‌بک درخواست غیر استریمینگ
-      response = await fetch(`${API_CONFIG.baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${API_CONFIG.apiKey}`
-        },
-        body: JSON.stringify({
-          model: API_CONFIG.model,
-          messages: apiMessages,
-          stream: false
-        }),
-        signal: abortController.signal
-      });
-
-      if (!response.ok) throw new Error("HTTP error " + response.status);
-
-      const jsonData = await response.json();
-      fullAssistantText = jsonData.choices?.[0]?.message?.content || "";
-      contentNode.innerHTML = "";
-      renderMarkdownSafe(contentNode, fullAssistantText);
-    } else {
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder("utf-8");
-      contentNode.innerHTML = "";
-
-      let streamBuffer = "";
-      let lastRenderedLength = 0;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        streamBuffer += decoder.decode(value, { stream: true });
-        const lines = streamBuffer.split('\n');
-        streamBuffer = lines.pop();
-
-        for (const line of lines) {
-          const clean = line.trim();
-          if (!clean || !clean.startsWith('data:')) continue;
-          const jsonStr = clean.replace(/^data:\s*/, '').trim();
-          if (jsonStr === '[DONE]') break;
-
-          try {
-            const parsed = JSON.parse(jsonStr);
-            const delta = parsed.choices?.[0]?.delta?.content || "";
-            if (delta) {
-              fullAssistantText += delta;
-              renderMarkdownSafe(contentNode, fullAssistantText, lastRenderedLength);
-              lastRenderedLength = fullAssistantText.length;
-            }
-          } catch (e) {}
-        }
-      }
+      const errText = await response.text();
+      console.error("API Response Error:", response.status, errText);
+      throw new Error(`خطای سرور (${response.status}): ${errText || 'پاسخی دریافت نشد'}`);
     }
+
+    const jsonData = await response.json();
+    fullAssistantText = jsonData.choices?.[0]?.message?.content || "";
+    contentNode.innerHTML = "";
+    renderMarkdownSafe(contentNode, fullAssistantText);
 
   } catch (err) {
     if (err.name !== 'AbortError') {
-      console.error(err);
-      contentNode.innerHTML = `<span style="color:#ff6b6b;">خطایی در دریافت پاسخ رخ داد. لطفاً مجدداً امتحان کنید.</span>`;
+      console.error("Chat Error:", err);
+      contentNode.innerHTML = `
+        <div style="color:#ff6b6b; padding:10px; background:rgba(255,107,107,0.1); border-radius:10px;">
+          <strong>خطا در برقراری ارتباط:</strong><br>
+          ${escapeHtml(err.message)}<br>
+          <small style="color:#aaa; display:block; margin-top:5px;">در صورت ماندگاری خطای CORS، طبق راهنما ورکر رایگان کلادفلر را در script.js وارد کنید.</small>
+        </div>
+      `;
     }
   } finally {
     setGeneratingState(false);
 
     if (fullAssistantText) {
-      // رندر قطعی نهایی
-      renderMarkdownSafe(contentNode, fullAssistantText, 0, true);
+      renderMarkdownSafe(contentNode, fullAssistantText, true);
       chat.messages.push({ role: 'assistant', content: fullAssistantText, timestamp: Date.now() });
       chat.updatedAt = Date.now();
       saveChatsToStorage();
@@ -380,13 +365,18 @@ function setGeneratingState(generating) {
   }
 }
 
-// حباب پیام کاربر
+// ساخت حباب پیام کاربر با قابلیت نگه‌داشتن ۱ ثانیه‌ای دست یا برداشتن دست
 function appendUserMessage(text, files) {
   const row = document.createElement('div');
   row.className = 'user-message-row';
 
   const bubble = document.createElement('div');
   bubble.className = 'user-bubble';
+  
+  // جلوگیری از باز شدن منوهای مزاحم مرورگر در موبایل
+  bubble.style.userSelect = 'none';
+  bubble.style.webkitUserSelect = 'none';
+  bubble.style.webkitTouchCallout = 'none';
 
   if (files && files.length > 0) {
     const grid = document.createElement('div');
@@ -423,13 +413,94 @@ function appendUserMessage(text, files) {
     <span class="copy-lbl">${I18N[currentLang].copyMsg}</span>
   `;
 
-  // نمایش منحصراً با کلیک
-  bubble.addEventListener('click', (e) => {
-    e.stopPropagation();
+  function showCopyBtn() {
+    document.querySelectorAll('.user-copy-action.visible').forEach(el => {
+      if (el !== copyAction) el.classList.remove('visible');
+    });
+    copyAction.classList.add('visible');
+  }
+
+  function toggleCopyBtn() {
     document.querySelectorAll('.user-copy-action.visible').forEach(el => {
       if (el !== copyAction) el.classList.remove('visible');
     });
     copyAction.classList.toggle('visible');
+  }
+
+  let pressTimer = null;
+  let hasTriggeredHold = false;
+  let startX = 0, startY = 0;
+
+  bubble.addEventListener('touchstart', (e) => {
+    hasTriggeredHold = false;
+    if (e.touches && e.touches[0]) {
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+    }
+
+    // دقیقاً بعد از ۱ ثانیه بدون نیاز به برداشتن دست دکمه باز می‌شود
+    pressTimer = setTimeout(() => {
+      hasTriggeredHold = true;
+      if (navigator.vibrate) {
+        try { navigator.vibrate(45); } catch (_) {}
+      }
+      showCopyBtn();
+    }, 1000);
+  }, { passive: true });
+
+  bubble.addEventListener('touchmove', (e) => {
+    if (pressTimer && e.touches && e.touches[0]) {
+      const diffX = Math.abs(e.touches[0].clientX - startX);
+      const diffY = Math.abs(e.touches[0].clientY - startY);
+      if (diffX > 12 || diffY > 12) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    }
+  }, { passive: true });
+
+  bubble.addEventListener('touchend', () => {
+    if (pressTimer) {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+    }
+  });
+
+  bubble.addEventListener('touchcancel', () => {
+    if (pressTimer) {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+    }
+  });
+
+  // پشتیبانی در دسکتاپ با کلیک ماوس
+  bubble.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    hasTriggeredHold = false;
+    pressTimer = setTimeout(() => {
+      hasTriggeredHold = true;
+      showCopyBtn();
+    }, 1000);
+  });
+  bubble.addEventListener('mouseup', () => {
+    if (pressTimer) clearTimeout(pressTimer);
+  });
+  bubble.addEventListener('mouseleave', () => {
+    if (pressTimer) clearTimeout(pressTimer);
+  });
+
+  bubble.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+  });
+
+  // تپ عادی و رها کردن دست
+  bubble.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (hasTriggeredHold) {
+      hasTriggeredHold = false;
+      return;
+    }
+    toggleCopyBtn();
   });
 
   copyAction.onclick = (e) => {
@@ -449,7 +520,7 @@ function appendUserMessage(text, files) {
   return row;
 }
 
-// ساخت ردیف پیام دستیار همراه با انیمیشن "در حال فکر کردن ..."
+// ساخت ردیف پیام هوش مصنوعی
 function createAssistantRow() {
   const rowNode = document.createElement('div');
   rowNode.className = 'assistant-message-row';
@@ -457,7 +528,6 @@ function createAssistantRow() {
   const contentNode = document.createElement('div');
   contentNode.className = 'assistant-content';
   
-  // انیمیشن فکر کردن جدید
   contentNode.innerHTML = `
     <div class="thinking-container">
       <span>${I18N[currentLang].thinking}</span>
@@ -473,7 +543,7 @@ function createAssistantRow() {
   return { contentNode, rowNode };
 }
 
-// خط جداکننده و آیکون کپی خالی
+// دکمه کپی پاسخ در انتهای پیام
 function appendAssistantDividerAndCopy(rowNode, fullText) {
   if (rowNode.querySelector('.assistant-divider')) return;
 
@@ -515,9 +585,8 @@ function appendAssistantDividerAndCopy(rowNode, fullText) {
   rowNode.appendChild(footer);
 }
 
-// پارسر استوار بر مبنای توکنایز کردن دقیق بلوک‌ها (رفع قطعی باگ کدهای متوالی و بدون شکستگی)
-function renderMarkdownSafe(container, text, lastLen = 0, isFinal = false) {
-  // تفکیک بلوک‌های کد از متن به صورت دستی
+// پارسر مارک‌داون
+function renderMarkdownSafe(container, text, isFinal = false) {
   const segments = [];
   let remaining = text;
 
@@ -532,7 +601,6 @@ function renderMarkdownSafe(container, text, lastLen = 0, isFinal = false) {
       segments.push({ type: 'text', content: remaining.slice(0, startIdx) });
     }
 
-    // جستجوی بسته شدن ```
     const endIdx = remaining.indexOf('```', startIdx + 3);
     if (endIdx !== -1) {
       const rawBlock = remaining.slice(startIdx + 3, endIdx);
@@ -546,7 +614,6 @@ function renderMarkdownSafe(container, text, lastLen = 0, isFinal = false) {
       segments.push({ type: 'code', lang, code });
       remaining = remaining.slice(endIdx + 3);
     } else {
-      // بلوک کدی که هنوز بسته نشده (در حال استریم)
       const rawBlock = remaining.slice(startIdx + 3);
       const firstLineBreak = rawBlock.indexOf('\n');
       let lang = 'code';
@@ -597,7 +664,6 @@ function renderMarkdownSafe(container, text, lastLen = 0, isFinal = false) {
   container.innerHTML = finalHtml;
 }
 
-// پارس خط به خط متون با پشتیبانی از تیترها شامل #### و انیمیشن فید برای کلمات جدید
 function parseFormattedText(text, applyFade) {
   const lines = text.split('\n');
   let out = '';
@@ -607,25 +673,21 @@ function parseFormattedText(text, applyFade) {
   lines.forEach(line => {
     const trimmed = line.trim();
 
-    // تیتر سطح چهار ####
     if (/^####\s+(.*)/.test(trimmed)) {
       closeLists();
       out += `<h4>${parseInlineFormatting(trimmed.replace(/^####\s+/, ''))}</h4>`;
       return;
     }
-    // تیتر سطح سه ###
     if (/^###\s+(.*)/.test(trimmed)) {
       closeLists();
       out += `<h3>${parseInlineFormatting(trimmed.replace(/^###\s+/, ''))}</h3>`;
       return;
     }
-    // تیتر سطح دو ##
     if (/^##\s+(.*)/.test(trimmed)) {
       closeLists();
       out += `<h2>${parseInlineFormatting(trimmed.replace(/^##\s+/, ''))}</h2>`;
       return;
     }
-    // تیتر سطح یک #
     if (/^#\s+(.*)/.test(trimmed)) {
       closeLists();
       out += `<h1>${parseInlineFormatting(trimmed.replace(/^#\s+/, ''))}</h1>`;
@@ -673,14 +735,10 @@ function parseFormattedText(text, applyFade) {
 }
 
 function parseInlineFormatting(str) {
-  // کد این‌لاین
   str = str.replace(/`([^`]+)`/g, '<code>$1</code>');
-  // لینک
   str = str.replace(/\[([^\]]+)\]\((https?:\/\/[^\)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-  // بولد
   str = str.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   str = str.replace(/__([^_]+)__/g, '<strong>$1</strong>');
-  // ایتالیک
   str = str.replace(/\*([^*]+)\*/g, '<em>$1</em>');
   return str;
 }
@@ -709,23 +767,14 @@ window.copySnippetText = function(btn) {
   }, 2000);
 };
 
-// تولید عنوان هوشمند ۲ تا ۴ کلمه‌ای
+// تولید نام خودکار
 async function generateSmartChatTitle(chat, userPrompt) {
   try {
-    const response = await fetch(`${API_CONFIG.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${API_CONFIG.apiKey}`
-      },
-      body: JSON.stringify({
-        model: API_CONFIG.model,
-        messages: [
-          { role: "system", content: "برای متن ورودی یک عنوان بسیار کوتاه (۲ تا ۴ کلمه) به همان زبان کاربر بساز. هیچ علامت اضافه، ستاره یا کوتیشن نگذار." },
-          { role: "user", content: userPrompt }
-        ]
-      })
-    });
+    const response = await executeChatRequest([
+      { role: "system", content: "برای متن ورودی یک عنوان کوتاه (۲ تا ۳ کلمه) بساز بدون علامت اضافی." },
+      { role: "user", content: userPrompt }
+    ], false, null);
+
     const data = await response.json();
     const title = data.choices?.[0]?.message?.content?.trim();
     if (title) {
@@ -736,9 +785,17 @@ async function generateSmartChatTitle(chat, userPrompt) {
   } catch (e) {}
 }
 
-// مدیریت چت‌ها
+// ساخت چت جدید
 function createNewChat() {
   if (isGenerating) stopGeneration();
+
+  const existingEmpty = chats.find(c => (!c.messages || c.messages.length === 0));
+  if (existingEmpty) {
+    currentChatId = existingEmpty.id;
+    displayChat(existingEmpty);
+    renderChatsHistory();
+    return;
+  }
 
   const newId = 'chat_' + Date.now();
   const newChatObj = {
@@ -777,7 +834,7 @@ function displayChat(chat) {
         appendUserMessage(msg.content, msg.files);
       } else {
         const { contentNode, rowNode } = createAssistantRow();
-        renderMarkdownSafe(contentNode, msg.content, 0, true);
+        renderMarkdownSafe(contentNode, msg.content, true);
         appendAssistantDividerAndCopy(rowNode, msg.content);
       }
     });
@@ -789,10 +846,9 @@ function getCurrentChat() {
 }
 
 function saveChatsToStorage() {
-  localStorage.setItem('saved_chats_v3', JSON.stringify(chats));
+  localStorage.setItem('saved_chats_v4', JSON.stringify(chats));
 }
 
-// گروه‌بندی زمانی تاریخچه
 function renderChatsHistory() {
   chatsList.innerHTML = '';
 
@@ -853,7 +909,6 @@ function renderChatsHistory() {
         const tools = document.createElement('div');
         tools.className = 'chat-item-tools';
 
-        // دکمه تغییر نام
         const editBtn = document.createElement('button');
         editBtn.className = 'chat-tool-btn';
         editBtn.title = "تغییر نام";
@@ -868,7 +923,6 @@ function renderChatsHistory() {
           openRenameModal(chat);
         };
 
-        // دکمه حذف
         const delBtn = document.createElement('button');
         delBtn.className = 'chat-tool-btn';
         delBtn.title = "حذف";
@@ -894,7 +948,7 @@ function renderChatsHistory() {
   });
 }
 
-// کنترل سایدبار (راست)
+// سایدبار و منوها
 function toggleSidebar(open) {
   if (open) {
     sidebarOverlay.classList.add('active');
@@ -908,7 +962,6 @@ menuBtn.addEventListener('click', () => toggleSidebar(true));
 sidebarOverlay.addEventListener('click', () => toggleSidebar(false));
 sidebarCloseBtn.addEventListener('click', () => toggleSidebar(false));
 
-// مودال تنظیمات
 function toggleSettingsModal(open) {
   if (open) {
     settingsModalOverlay.classList.add('active');
@@ -925,7 +978,6 @@ settingsModalOverlay.addEventListener('click', (e) => {
   if (e.target === settingsModalOverlay) toggleSettingsModal(false);
 });
 
-// اعمال تم
 function applyTheme(theme) {
   currentTheme = theme;
   localStorage.setItem('app_theme', theme);
@@ -942,7 +994,6 @@ function applyTheme(theme) {
 darkThemeBtn.addEventListener('click', () => applyTheme('dark'));
 lightThemeBtn.addEventListener('click', () => applyTheme('light'));
 
-// انتخاب زبان
 langTrigger.addEventListener('click', (e) => {
   e.stopPropagation();
   langMenu.classList.toggle('active');
@@ -985,7 +1036,6 @@ function applyLanguage(lang) {
   renderChatsHistory();
 }
 
-// مودال‌های اختصاصی تغییر نام و حذف گفتگو
 function openRenameModal(chat) {
   pendingChatIdForAction = chat.id;
   renameInput.value = chat.title || "";
